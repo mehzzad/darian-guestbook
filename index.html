@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Darian Guestbook | Base</title>
+<style>
+:root{color-scheme:dark;--bg:#08111f;--panel:#101d31;--line:#243650;--text:#eef5ff;--muted:#9db0c9;--blue:#3978f6;--cyan:#62d5ff}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 80% 0%,#142c55 0,transparent 35%),var(--bg);color:var(--text);font:16px/1.5 system-ui,-apple-system,Segoe UI,sans-serif}
+main{max-width:760px;margin:0 auto;padding:32px 18px 60px}.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.brand{font-weight:800;letter-spacing:.3px;font-size:19px}.network{color:var(--cyan);font-size:13px;border:1px solid #28506e;border-radius:99px;padding:5px 10px}
+h1{font-size:clamp(34px,8vw,54px);line-height:1.05;margin:48px 0 12px}.sub{color:var(--muted);max-width:560px}
+.panel{background:linear-gradient(180deg,#13233b,#0e1a2c);border:1px solid var(--line);border-radius:18px;padding:20px;margin-top:24px;box-shadow:0 16px 50px #0004}
+button{border:0;border-radius:12px;padding:12px 16px;background:var(--blue);color:white;font-weight:700;font-size:15px;cursor:pointer}
+button:disabled{opacity:.55;cursor:not-allowed}.secondary{background:#20334f;border:1px solid #38516f}
+.wallet{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.muted{color:var(--muted);font-size:13px;overflow-wrap:anywhere}
+textarea{width:100%;min-height:100px;resize:vertical;background:#081525;color:var(--text);border:1px solid #304762;border-radius:12px;padding:13px;font:inherit;margin:10px 0}
+.actions{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.msg{border-top:1px solid var(--line);padding:15px 0}.msg:first-child{border-top:0}.msg p{margin:0 0 8px;white-space:pre-wrap;overflow-wrap:anywhere}.meta{font-size:12px;color:var(--muted);display:flex;gap:10px;flex-wrap:wrap}.meta a{color:var(--cyan)}
+#status{margin-top:12px;color:var(--cyan);font-size:14px;min-height:22px}.count{font-size:30px;font-weight:800}.count small{font-size:13px;color:var(--muted);font-weight:500}
+footer{margin-top:30px;color:var(--muted);font-size:12px;text-align:center}a{color:var(--cyan)}
+</style>
+</head>
+<body>
+<main>
+ <div class="top"><div class="brand">✦ DARIAN GUESTBOOK</div><div class="network">BASE MAINNET · CHAIN 8453</div></div>
+ <h1>Leave your mark<br>on Base.</h1>
+ <p class="sub">A tiny on-chain guestbook. Connect your wallet, leave a message, and it becomes part of the Base blockchain.</p>
+ <section class="panel">
+  <div class="wallet"><button id="connect">Connect Coinbase Wallet</button><span id="account" class="muted">Wallet not connected</span></div>
+  <div id="status">Connect your wallet to get started.</div>
+ </section>
+ <section class="panel">
+  <div class="count"><span id="count">—</span> <small>messages on-chain</small></div>
+  <h2>Sign the guestbook</h2>
+  <textarea id="message" maxlength="280" placeholder="Write something (max 280 characters)…"></textarea>
+  <div class="actions"><span id="chars" class="muted">0 / 280</span><button id="send" disabled>Post message</button></div>
+  <p class="muted">Posting requires a Base transaction and a small amount of ETH for gas.</p>
+ </section>
+ <section class="panel"><h2>Recent messages</h2><div id="messages" class="muted">Loading messages…</div></section>
+ <footer>Contract: <a id="contractLink" target="_blank" rel="noopener">View on BaseScan</a><br>Messages are public and permanent once confirmed.</footer>
+</main>
+<script type="module">
+import { ethers } from "https://cdn.jsdelivr.net/npm/ethers@6.13.5/+esm";
+
+const CONTRACT = "0x8789cc97f20d9bba359a095b78866216b85e95b8";
+const BASE_CHAIN_ID = 8453;
+const ABI = [
+ "function getMessageCount() view returns (uint256)",
+ "function messages(uint256) view returns (address sender, string content, uint256 timestamp)",
+ "function signGuestbook(string content)",
+ "event NewMessage(address indexed sender, string content)"
+];
+const $ = id => document.getElementById(id);
+let provider, signer, contract, account;
+$("contractLink").href = `https://basescan.org/address/${CONTRACT}`;
+$("message").addEventListener("input", () => $("chars").textContent = `${$("message").value.length} / 280`);
+function status(s){$("status").textContent=s}
+function short(a){return a ? a.slice(0,6)+"…"+a.slice(-4) : ""}
+async function readContract(){
+ try{
+  const readProvider = new ethers.JsonRpcProvider("https://mainnet.base.org");
+  const readContract = new ethers.Contract(CONTRACT, ABI, readProvider);
+  const n = Number(await readContract.getMessageCount());
+  $("count").textContent = n;
+  const box=$("messages"); box.innerHTML="";
+  if(!n){box.textContent="No messages yet. Be the first!";return;}
+  const start=Math.max(0,n-20);
+  for(let i=n-1;i>=start;i--){
+   const m=await readContract.messages(i);
+   const item=document.createElement("div");item.className="msg";
+   const p=document.createElement("p");p.textContent=m.content;
+   const meta=document.createElement("div");meta.className="meta";
+   const who=document.createElement("span");who.textContent=short(m.sender);
+   const when=document.createElement("span");when.textContent=new Date(Number(m.timestamp)*1000).toLocaleString();
+   const link=document.createElement("a");link.href=`https://basescan.org/address/${m.sender}`;link.target="_blank";link.rel="noopener";link.textContent="Wallet";
+   meta.append(who,when,link);item.append(p,meta);box.append(item);
+  }
+ }catch(e){$("messages").textContent="Could not load messages: "+(e.shortMessage||e.message)}
+}
+async function ensureBase(){
+ const net=await provider.getNetwork();
+ if(Number(net.chainId)!==BASE_CHAIN_ID){
+  try{await window.ethereum.request({method:"wallet_switchEthereumChain",params:[{chainId:"0x2105"}]});}
+  catch(e){
+   if(e.code===4902) await window.ethereum.request({method:"wallet_addEthereumChain",params:[{chainId:"0x2105",chainName:"Base",nativeCurrency:{name:"Ether",symbol:"ETH",decimals:18},rpcUrls:["https://mainnet.base.org"],blockExplorerUrls:["https://basescan.org"]}]});
+   else throw e;
+  }
+ }
+}
+$("connect").onclick=async()=>{
+ try{
+  if(!window.ethereum){status("Open this page inside Coinbase Wallet's browser, or use a browser with Coinbase Wallet enabled.");return;}
+  provider=new ethers.BrowserProvider(window.ethereum);
+  await provider.send("eth_requestAccounts",[]);
+  await ensureBase();
+  signer=await provider.getSigner(); account=await signer.getAddress();
+  contract=new ethers.Contract(CONTRACT,ABI,signer);
+  $("account").textContent=short(account);$("send").disabled=false;
+  status("Wallet connected on Base.");await readContract();
+ }catch(e){status(e.shortMessage||e.message)}
+};
+$("send").onclick=async()=>{
+ const content=$("message").value.trim();
+ if(!content){status("Write a message first.");return;}
+ if(content.length>280){status("Message is too long.");return;}
+ try{
+  $("send").disabled=true;status("Confirm the transaction in Coinbase Wallet…");
+  const tx=await contract.signGuestbook(content);status("Transaction sent: "+tx.hash);
+  await tx.wait();$("message").value="";$("chars").textContent="0 / 280";
+  status("Message confirmed on Base!");await readContract();
+ }catch(e){status(e.shortMessage||e.message)}
+ finally{$("send").disabled=!account}
+};
+readContract();
+</script>
+</body>
+</html>
